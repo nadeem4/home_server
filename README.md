@@ -227,7 +227,8 @@ Tailscale, then lists what is left to do. Running it again is safe.
 
 Optional: copy `workstation.env.example` to `workstation.env` beside `setup.sh` and name a private
 GitHub repo in it. The script clones it to `~/projects/` and runs its `scripts/install.py` to set up
-`~/.claude`. `workstation.env` is gitignored.
+`~/.claude`. List the repos you work on in `CLONE_REPOS` and it clones those to `~/projects/` too.
+`workstation.env` is gitignored.
 
 ## Layout
 
@@ -241,7 +242,7 @@ GitHub repo in it. The script clones it to `~/projects/` and runs its `scripts/i
 | `server-setup/server-firstboot.service` | Runs `firstboot.sh` once, after the network is up. |
 | `server-setup/server.env.template` | Values passed to `firstboot.sh`. Deleted from the server after use. |
 | `workstation-setup/setup.sh` | One-time setup for a dual-boot development laptop. |
-| `workstation-setup/workstation.env.example` | Copy to `workstation.env` (gitignored) to install your own Claude settings repo. |
+| `workstation-setup/workstation.env.example` | Copy to `workstation.env` (gitignored) to install your own Claude settings repo and clone your projects. |
 | `server.local.env.example` | Copy to `server.local.env` (gitignored) and fill in. |
 | `setup.ps1` | Asks your settings, creates `server.local.env`, then runs `build-usb.ps1`. Start here. |
 | `build-usb.ps1` | Builds the USB stick on Windows. |

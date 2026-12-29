@@ -561,6 +561,15 @@ exit 0
         $r.Log | Should Match 'python3 scripts/install\.py --dest \S+/\.claude\n'
     }
 
+    It 'clones each project repo named in workstation.env, once' {
+        $w = New-Workstation
+        Set-Content "$w\usb\workstation.env" 'CLONE_REPOS=someone/alpha someone/beta'
+        $first = Invoke-Setup $w
+        $first.Log | Should Match 'gh repo clone someone/alpha \S+/projects/alpha\n'
+        $first.Log | Should Match 'gh repo clone someone/beta \S+/projects/beta\n'
+        (Invoke-Setup $w).Log | Should Not Match 'repo clone'
+    }
+
     It 'copies Windows SSH keys without overwriting existing ones' {
         $w = New-Workstation
         New-Item -ItemType Directory "$w\home\.ssh" | Out-Null

@@ -185,15 +185,17 @@ copy_windows_ssh
 
 echo "-- sign-ins"
 gh auth status > /dev/null 2>&1 || gh auth login
-repo=""
-if [ -f "$SCRIPT_DIR/workstation.env" ]; then
-    repo="$(sed -n 's/^CLAUDE_SETUP_REPO=//p' "$SCRIPT_DIR/workstation.env" | tr -d '\r"')"
-fi
+setting() { [ ! -f "$SCRIPT_DIR/workstation.env" ] || sed -n "s/^$1=//p" "$SCRIPT_DIR/workstation.env" | tr -d '\r"'; }
+repo="$(setting CLAUDE_SETUP_REPO)"
 if [ -n "$repo" ]; then
     clone="$HOME/projects/${repo##*/}"
     [ -d "$clone/.git" ] || gh repo clone "$repo" "$clone"
     (cd "$clone" && python3 scripts/install.py --dest "$HOME/.claude")
 fi
+for repo in $(setting CLONE_REPOS); do
+    clone="$HOME/projects/${repo##*/}"
+    [ -d "$clone/.git" ] || gh repo clone "$repo" "$clone" || echo "Could not clone $repo"
+done
 
 cat <<'DONE'
 
