@@ -454,3 +454,120 @@ Describe 'make-hostname.sh' {
         $name | Should Match '-1234$'
     }
 }
+Describe 'workstation setup.sh' {
+    # Every system command is a stub that logs its arguments; /etc, /sys and HOME are fake folders.
+    function ConvertTo-BashPath([string]$p) { '/' + $p.Substring(0, 1).ToLower() + ($p.Substring(2) -replace '\\', '/') }
+
+    function New-Workstation([switch]$NoBattery) {
+        $dir = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory "$dir\bin", "$dir\home\.local\bin", "$dir\root\etc", "$dir\usb", "$dir\dmi", "$dir\win\Users\someone\.ssh" | Out-Null
+        Copy-Item "$root\workstation-setup\setup.sh", "$root\server-setup\make-hostname.sh" "$dir\usb"
+        Write-LfFile "$dir\root\etc\hosts" "127.0.0.1 localhost`n127.0.1.1 installer-name`n"
+        Write-LfFile "$dir\dmi\product_name" "Test Laptop`n"
+        Write-LfFile "$dir\dmi\product_serial" "SN1234`n"
+        Write-LfFile "$dir\win\Users\someone\.ssh\id_test" "from windows`n"
+        Write-LfFile "$dir\win\Users\someone\.ssh\known_hosts" "from windows`n"
+        if (-not $NoBattery) {
+            New-Item -ItemType Directory "$dir\root\sys\class\power_supply\BAT1" | Out-Null
+            Write-LfFile "$dir\root\sys\class\power_supply\BAT1\charge_control_end_threshold" "100`n"
+        }
+        $stub = @'
+#!/bin/bash
+name="${0##*/}"
+[ "$name" = sudo ] && exec "$@"
+echo "$name $*" >> "$LOG"
+case "$name" in
+    curl)
+        case "$*" in
+            *claude.ai*) echo 'cp "$STUB" "$HOME/.local/bin/claude"' ;;
+            *astral.sh*) echo 'cp "$STUB" "$HOME/.local/bin/uv"' ;;
+            *wisprflow*) echo 'cp "$STUB" "$HOME/.local/bin/wispr-flow"' ;;
+            *tailscale*) echo 'cp "$STUB" "$HOME/.local/bin/tailscale"' ;;
+            *) while [ $# -gt 1 ]; do [ "$1" = -o ] && echo download > "$2"; shift; done ;;
+        esac ;;
+    tar) printf '#!/bin/sh\n' > "${@: -1}/obscura"; chmod +x "${@: -1}/obscura" ;;
+    gpg) echo 'fpr:::::::::35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3:' ;;
+    claude) [ "$2" = get ] && { [ -f "$HOME/mcp" ]; exit; }; [ "$2" = add ] && touch "$HOME/mcp" ;;
+    gh) [ "$1 $2" = "auth status" ] && { [ -f "$HOME/gh" ]; exit; }
+        [ "$1 $2" = "auth login" ] && touch "$HOME/gh"
+        [ "$1 $2" = "repo clone" ] && mkdir -p "$4/.git" ;;
+    tailscale) [ "$1" = status ] && { [ -f "$HOME/ts" ]; exit; }; [ "$1" = up ] && touch "$HOME/ts" ;;
+    blkid) echo /dev/fake1 ;;
+    mount) cp -r "$FAKE_WIN/." "${@: -1}" ;;
+    umount) rm -rf "${1:?}"/* ;;
+esac
+exit 0
+'@ -replace "`r", ''
+        # The sha256sum and tar stubs stand in for a download that is not really there.
+        foreach ($n in 'sudo', 'getent', 'apt-get', 'systemctl', 'hostnamectl', 'ubuntu-drivers', 'usermod', 'ufw', 'curl', 'tar', 'sha256sum', 'gpg', 'gh', 'python3', 'blkid', 'mount', 'umount') {
+            Write-LfFile "$dir\bin\$n" $stub
+        }
+        $dir
+    }
+
+    function Invoke-Setup([string]$dir) {
+        $d = ConvertTo-BashPath $dir
+        Remove-Item "$dir\log" -ErrorAction SilentlyContinue
+        $vars = "HOME='$d/home' ROOT_DIR='$d/root' DMI_DIR='$d/dmi' FAKE_WIN='$d/win' LOG='$d/log' STUB='$d/bin/sudo'"
+        $out = & 'C:\Program Files\Git\bin\bash.exe' -c "export PATH='$d/bin:/usr/bin:/bin'; $vars bash '$d/usb/setup.sh' 2>&1"
+        [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out -join "`n"; Log = [IO.File]::ReadAllText("$dir\log") }
+    }
+
+    function Get-Snapshot([string]$dir) {
+        (Get-ChildItem -Recurse -Force -File "$dir\root", "$dir\home" | Sort-Object FullName |
+            ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" }) -join "`n"
+    }
+
+    It 'a second run changes nothing, installs nothing again and exits 0' {
+        $w = New-Workstation
+        $first = Invoke-Setup $w
+        $first.Code | Should Be 0
+        $first.Log | Should Match 'claude mcp add --scope user obscura'
+        [IO.File]::ReadAllText("$w\root\etc\hosts") | Should Match '127\.0\.1\.1 test-laptop-1234'
+        $before = Get-Snapshot $w
+        $second = Invoke-Setup $w
+        $second.Code | Should Be 0
+        Get-Snapshot $w | Should Be $before
+        $second.Log | Should Not Match 'claude\.ai|astral\.sh|wisprflow|tailscale\.com|obscura/releases|packages\.mozilla|mcp add|auth login|tailscale up'
+    }
+
+    It 'finishes without the battery threshold file and says it skipped the limit' {
+        $w = New-Workstation -NoBattery
+        $r = Invoke-Setup $w
+        $r.Code | Should Be 0
+        $r.Out | Should Match 'No battery charge limit'
+        Test-Path "$w\root\etc\tmpfiles.d" | Should Be $false
+    }
+
+    It 'ignores the lid and masks every sleep target' {
+        $w = New-Workstation
+        $r = Invoke-Setup $w
+        [IO.File]::ReadAllText("$w\root\etc\systemd\logind.conf.d\10-lid.conf") |
+            Should Be "[Login]`nHandleLidSwitch=ignore`nHandleLidSwitchExternalPower=ignore`nHandleLidSwitchDocked=ignore`n"
+        $r.Log | Should Match 'systemctl mask sleep\.target suspend\.target hibernate\.target hybrid-sleep\.target'
+    }
+
+    It 'clones no repo without workstation.env' {
+        $w = New-Workstation
+        (Invoke-Setup $w).Log | Should Not Match 'repo clone'
+    }
+
+    It 'clones and installs the repo named in a workstation.env saved with Windows line endings' {
+        $w = New-Workstation
+        Set-Content "$w\usb\workstation.env" 'CLAUDE_SETUP_REPO=someone/settings'
+        $r = Invoke-Setup $w
+        $r.Log | Should Match 'gh repo clone someone/settings \S+/projects/settings\n'
+        $r.Log | Should Match 'python3 scripts/install\.py --dest \S+/\.claude\n'
+    }
+
+    It 'copies Windows SSH keys without overwriting existing ones' {
+        $w = New-Workstation
+        New-Item -ItemType Directory "$w\home\.ssh" | Out-Null
+        Write-LfFile "$w\home\.ssh\known_hosts" "already here`n"
+        $r = Invoke-Setup $w
+        [IO.File]::ReadAllText("$w\home\.ssh\id_test") | Should Be "from windows`n"
+        [IO.File]::ReadAllText("$w\home\.ssh\known_hosts") | Should Be "already here`n"
+        $r.Log | Should Match 'mount -o ro,'
+        $r.Log | Should Match 'umount '
+    }
+}
