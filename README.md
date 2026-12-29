@@ -199,6 +199,36 @@ sudo ufw status verbose           # firewall rules
 tailscale status                  # devices on your network
 ```
 
+## A laptop you also work on (dual boot)
+
+For a laptop that keeps Windows and gets a desktop Linux for development. The server stick above is
+not for this: it erases the whole disk.
+
+1. Back up what matters. Make a Xubuntu 26.04 installer USB stick (volume name `XUBUNTU`). Copy the
+   `workstation-setup` folder onto it, and `server-setup/make-hostname.sh` into that folder.
+2. Install Xubuntu (minimal) by hand and choose to install it alongside Windows.
+   **Never pick "Erase disk".**
+3. Log in, open a terminal and run, as your normal user:
+
+   ```bash
+   bash /media/$USER/XUBUNTU/workstation-setup/setup.sh
+   ```
+
+It updates the system and turns on automatic security updates (Firefox and Tailscale get all updates
+from their own repositories automatically); installs git, GitHub CLI, Node, Python, uv, Docker,
+Claude Code, Firefox (Mozilla's package, not the snap), the Obscura headless browser as a Claude
+Code MCP server, Wispr Flow, Tailscale and the graphics driver; names the machine by the rule in
+[Server names](#server-names); keeps it awake with the lid closed; limits the battery to 80% where
+the `msi-ec` driver offers it; and lets nothing in except over Tailscale, apart from ports you
+publish with Docker, which bypass the firewall. It copies the SSH keys in `Users/<name>/.ssh` from
+the Windows partition, which it mounts read-only and never writes to. An encrypted (BitLocker)
+partition cannot be read, so no keys are copied. Near the end it asks you to sign in to GitHub and
+Tailscale, then lists what is left to do. Running it again is safe.
+
+Optional: copy `workstation.env.example` to `workstation.env` beside `setup.sh` and name a private
+GitHub repo in it. The script clones it to `~/projects/` and runs its `scripts/install.py` to set up
+`~/.claude`. `workstation.env` is gitignored.
+
 ## Layout
 
 | Path | What it is |
@@ -210,6 +240,8 @@ tailscale status                  # devices on your network
 | `server-setup/wifi.yaml.template` | Netplan Wi-Fi config, filled in by `build-usb.ps1` only when Wi-Fi is set up. |
 | `server-setup/server-firstboot.service` | Runs `firstboot.sh` once, after the network is up. |
 | `server-setup/server.env.template` | Values passed to `firstboot.sh`. Deleted from the server after use. |
+| `workstation-setup/setup.sh` | One-time setup for a dual-boot development laptop. |
+| `workstation-setup/workstation.env.example` | Copy to `workstation.env` (gitignored) to install your own Claude settings repo. |
 | `server.local.env.example` | Copy to `server.local.env` (gitignored) and fill in. |
 | `setup.ps1` | Asks your settings, creates `server.local.env`, then runs `build-usb.ps1`. Start here. |
 | `build-usb.ps1` | Builds the USB stick on Windows. |
