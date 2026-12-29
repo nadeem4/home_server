@@ -442,6 +442,11 @@ Describe 'make-hostname.sh' {
             Should Be 'latitude-7490-qxyz'
     }
 
+    It 'ignores a board revision in product_version (MSI)' {
+        Invoke-MakeHostname @{ product_version = 'REV:1.0'; product_name = 'Stealth 14Studio A13VF'; product_serial = 'K2401N0012345' } |
+            Should Be 'stealth-14studio-a13vf-2345'
+    }
+
     It 'falls back to server-<machine-id> when model and serial are placeholders' {
         Invoke-MakeHostname @{ product_version = '1.0'; product_name = 'To Be Filled By O.E.M.'; product_serial = 'To Be Filled By O.E.M.' } |
             Should Be 'server-ef99'
@@ -523,6 +528,7 @@ exit 0
         $first = Invoke-Setup $w
         $first.Code | Should Be 0
         $first.Log | Should Match 'claude mcp add --scope user obscura'
+        $first.Log | Should Not Match 'repo clone'
         [IO.File]::ReadAllText("$w\root\etc\hosts") | Should Match '127\.0\.1\.1 test-laptop-1234'
         $before = Get-Snapshot $w
         $second = Invoke-Setup $w
@@ -547,11 +553,6 @@ exit 0
         $r.Log | Should Match 'systemctl mask sleep\.target suspend\.target hibernate\.target hybrid-sleep\.target'
     }
 
-    It 'clones no repo without workstation.env' {
-        $w = New-Workstation
-        (Invoke-Setup $w).Log | Should Not Match 'repo clone'
-    }
-
     It 'clones and installs the repo named in a workstation.env saved with Windows line endings' {
         $w = New-Workstation
         Set-Content "$w\usb\workstation.env" 'CLAUDE_SETUP_REPO=someone/settings'
@@ -568,6 +569,6 @@ exit 0
         [IO.File]::ReadAllText("$w\home\.ssh\id_test") | Should Be "from windows`n"
         [IO.File]::ReadAllText("$w\home\.ssh\known_hosts") | Should Be "already here`n"
         $r.Log | Should Match 'mount -o ro,'
-        $r.Log | Should Match 'umount '
+        [regex]::Matches($r.Log, '(?m)^umount ').Count | Should Be ([regex]::Matches($r.Log, '(?m)^mount ').Count)
     }
 }

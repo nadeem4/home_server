@@ -10,9 +10,9 @@ MACHINE_ID_FILE="${MACHINE_ID_FILE:-/etc/machine-id}"
 # Lowercase, anything other than letters and digits becomes one dash, no dash at either end.
 slug() { tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//'; }
 read_slug() { cat "$1" 2>/dev/null | slug || true; }
-# Values firmware uses when it has nothing real to say, after slug(); also bare version numbers.
+# Values firmware uses when it has nothing real to say, after slug(); also bare version and revision numbers.
 is_placeholder() {
-    [[ "$1" =~ ^(none|default-string|not-specified|not-applicable|to-be-filled-by-o-e-m|system-product-name|system-version|system-serial-number|[0-9-]*)$ ]]
+    [[ "$1" =~ ^(none|default-string|not-specified|not-applicable|to-be-filled-by-o-e-m|system-product-name|system-version|system-serial-number|rev-[0-9-]+|[0-9-]*)$ ]]
 }
 
 # Model: Lenovo puts it in product_version, most other brands in product_name.

@@ -190,6 +190,15 @@ Plug the same USB stick into the next machine and install. It gets its own name 
 [Server names](#server-names)). With a reusable `TAILSCALE_AUTHKEY` that hasn't expired, it
 appears on your network by itself.
 
+## Check the battery limit and other settings
+
+```bash
+sudo tlp-stat -b                  # charge thresholds in effect
+systemctl status server-firstboot # first-boot setup result
+sudo ufw status verbose           # firewall rules
+tailscale status                  # devices on your network
+```
+
 ## A laptop you also work on (dual boot)
 
 For a laptop that keeps Windows and gets a desktop Linux for development. The server stick above is
@@ -205,28 +214,20 @@ not for this: it erases the whole disk.
    bash /media/$USER/XUBUNTU/workstation-setup/setup.sh
    ```
 
-It updates the system and turns on automatic security updates; installs git, GitHub CLI, Node,
-Python, uv, Docker, Claude Code, Firefox (Mozilla's package, not the snap), the Obscura headless
-browser as a Claude Code MCP server, Wispr Flow, Tailscale and the graphics driver; names the
-machine by the rule in [Server names](#server-names); keeps it awake with the lid closed; limits the
-battery to 80% where the `msi-ec` driver offers it; and lets nothing in except over Tailscale. It
-copies the SSH keys in `Users/<name>/.ssh` from the Windows partition, which it mounts read-only and
-never writes to. An encrypted (BitLocker) partition cannot be read, so no keys are copied. Near the
-end it asks you to sign in to GitHub and Tailscale, then lists what is left to do. Running it again
-is safe.
+It updates the system and turns on automatic security updates (Firefox and Tailscale get all updates
+from their own repositories automatically); installs git, GitHub CLI, Node, Python, uv, Docker,
+Claude Code, Firefox (Mozilla's package, not the snap), the Obscura headless browser as a Claude
+Code MCP server, Wispr Flow, Tailscale and the graphics driver; names the machine by the rule in
+[Server names](#server-names); keeps it awake with the lid closed; limits the battery to 80% where
+the `msi-ec` driver offers it; and lets nothing in except over Tailscale, apart from ports you
+publish with Docker, which bypass the firewall. It copies the SSH keys in `Users/<name>/.ssh` from
+the Windows partition, which it mounts read-only and never writes to. An encrypted (BitLocker)
+partition cannot be read, so no keys are copied. Near the end it asks you to sign in to GitHub and
+Tailscale, then lists what is left to do. Running it again is safe.
 
 Optional: copy `workstation.env.example` to `workstation.env` beside `setup.sh` and name a private
 GitHub repo in it. The script clones it to `~/projects/` and runs its `scripts/install.py` to set up
 `~/.claude`. `workstation.env` is gitignored.
-
-## Check the battery limit and other settings
-
-```bash
-sudo tlp-stat -b                  # charge thresholds in effect
-systemctl status server-firstboot # first-boot setup result
-sudo ufw status verbose           # firewall rules
-tailscale status                  # devices on your network
-```
 
 ## Layout
 

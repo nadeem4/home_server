@@ -6,16 +6,16 @@ set -euo pipefail
 [ "$EUID" -ne 0 ] || { echo "Run this as your normal user, not with sudo"; exit 1; }
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-MAKE_HOSTNAME="${MAKE_HOSTNAME:-$SCRIPT_DIR/make-hostname.sh}"
 ROOT_DIR="${ROOT_DIR:-}"
 export PATH="$HOME/.local/bin:$PATH"
 
+[ -f "$SCRIPT_DIR/make-hostname.sh" ] \
+    || { echo "Copy server-setup/make-hostname.sh next to setup.sh, then run it again"; exit 1; }
+
 # Wait for internet (Wi-Fi can take a minute to connect).
-NET_CHECK_HOST="${NET_CHECK_HOST:-archive.ubuntu.com}"
-NET_WAIT_SECONDS="${NET_WAIT_SECONDS:-300}"
 waited=0
-until getent hosts "$NET_CHECK_HOST" > /dev/null; do
-    if [ "$waited" -ge "$NET_WAIT_SECONDS" ]; then
+until getent hosts archive.ubuntu.com > /dev/null; do
+    if [ "$waited" -ge 300 ]; then
         echo "No internet: plug in Ethernet or check the Wi-Fi settings"
         exit 1
     fi
@@ -42,10 +42,16 @@ write_file "$ROOT_DIR/etc/apt/apt.conf.d/20auto-upgrades" <<'CONF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 CONF
+write_file "$ROOT_DIR/etc/apt/apt.conf.d/52unattended-upgrades-third-party" <<'CONF'
+Unattended-Upgrade::Origins-Pattern {
+    "site=packages.mozilla.org";
+    "site=pkgs.tailscale.com";
+};
+CONF
 
 echo "-- name, from this laptop's model and serial number"
 # Only root can read the serial number.
-NAME="$(sudo bash "$MAKE_HOSTNAME")"
+NAME="$(sudo bash "$SCRIPT_DIR/make-hostname.sh")"
 sudo hostnamectl set-hostname "$NAME"
 if grep -q '^127\.0\.1\.1' "$ROOT_DIR/etc/hosts"; then
     sudo sed -i "s/^127\.0\.1\.1.*/127.0.1.1 $NAME/" "$ROOT_DIR/etc/hosts"
@@ -75,7 +81,7 @@ if [ -e "$ROOT_DIR$threshold" ]; then
     write_file "$ROOT_DIR/etc/tmpfiles.d/battery-charge-limit.conf" <<< "w $threshold - - - - 80"
     echo 80 | sudo tee "$ROOT_DIR$threshold" > /dev/null
 else
-    echo "No battery charge limit on this laptop (msi-ec driver not loaded): skipped"
+    echo "No battery charge limit: the msi-ec driver is missing or does not support this model"
 fi
 
 echo "-- graphics driver"
@@ -143,6 +149,8 @@ sudo ufw default allow outgoing
 sudo ufw allow in on tailscale0
 sudo ufw --force enable
 
+tailscale status > /dev/null 2>&1 || sudo tailscale up --ssh --hostname="$NAME"
+
 echo "-- SSH keys from Windows"
 copy_windows_ssh() (
     mnt="$(mktemp -d)"
@@ -186,14 +194,13 @@ if [ -n "$repo" ]; then
     [ -d "$clone/.git" ] || gh repo clone "$repo" "$clone"
     (cd "$clone" && python3 scripts/install.py --dest "$HOME/.claude")
 fi
-tailscale status > /dev/null 2>&1 || sudo tailscale up --ssh --hostname="$NAME"
 
 cat <<'DONE'
 
 Done. Left for you:
-  1. claude                 sign in to Claude Code
-  2. wispr-flow             sign in to Wispr Flow
-  3. If you were asked to set a Secure Boot (MOK) password, the next boot shows a blue screen
+  1. sudo reboot
+  2. If you were asked to set a Secure Boot (MOK) password, the next boot shows a blue screen
      once: choose "Enroll MOK" and type that password.
-  4. sudo reboot
+  3. claude                 sign in to Claude Code
+  4. wispr-flow             sign in to Wispr Flow
 DONE
